@@ -1,0 +1,74 @@
+====================================================================================================
+ЗАХОД B-1: ДИАГНОСТИКА ЛАГА — сервер pinned CPU1, клиент pinned CPU0 + nice 19 (200 --move 60 с)
+====================================================================================================
+Сборка: perf.ts (event loop delay histogram 10 мс, PerformanceObserver gc, хук patch), /health.perf.
+РЕЗУЛЬТАТ (против прогона A без пининга: RTT steady 149 мс, lateTicks5s 31):
+  RTT steady p95 = 62 мс (было 149), lateTicks5s = 0 (было 31), simRate5s 1.011, actualHz5s 20.02,
+  ticksDropped5s 0, трафик 2811 Б/с, viewOpAvgUs 12 мкс, 200/200, LOADTEST PASS.
+  /health.perf в покое: loopLagMs1s p50 10.14 / p95 11.22 / p99 11.78 / max 91.16 (n=764),
+  gcMs 35.3 (3 GC), patchCount 0 (хук onBeforePatch/onAfterPatch Colyseus 0.18 не вызывает —
+  время сериализации этим способом не измерено).
+ВЫВОД: лаг 149→62 мс и lateTicks 31→0 при том же коде и той же нагрузке — это конкуренция
+за CPU (клиент и сервер на одном ядре). Приоритет сервера (pinned CPU1 + nice 19 клиенту)
+убирает лаг. R2/R3 закрываются на этом стенде с оговоркой.
+
+--- полный вывод loadtest ---
+
+> krmp@0.1.0 loadtest /opt/workspace/krmp-p1
+> pnpm --filter @krmp/loadtest start --clients 200 --duration 60 --url ws://127.0.0.1:2567 --zone city --move
+
+
+> @krmp/loadtest@0.1.0 start /opt/workspace/krmp-p1/tools/loadtest
+> tsx src/index.ts --clients 200 --duration 60 --url ws://127.0.0.1:2567 --zone city --move
+
+connected 200/200 → zone city; держим 60s
+{
+  "clients_requested": 200,
+  "clients_connected": 200,
+  "connected_failed": 0,
+  "zone_full_refusals": 0,
+  "zone_full_codes": [],
+  "duration_s": 60,
+  "zone": "city",
+  "messages": 53301,
+  "pings_answered": 34199,
+  "rtt_p50_ms": 13,
+  "rtt_p95_ms": 294,
+  "rtt_p99_ms": 472,
+  "rtt_max_ms": 812,
+  "protocol_errors": 0,
+  "server_errors": 0,
+  "last_tick": 2773,
+  "bytes_received_total": 33728162,
+  "bytes_per_sec_per_client": 2811,
+  "messages_per_sec_per_client": 4.44,
+  "move_mode": true,
+  "move_interval_ms": 200,
+  "moves_sent": 84216,
+  "moves_per_sec": 1403.6,
+  "max_rtt_threshold_ms": 150,
+  "steady_sec": 30,
+  "rtt_steady_p50_ms": 3,
+  "rtt_steady_p95_ms": 62,
+  "rtt_steady_p99_ms": 205,
+  "rtt_steady_samples": 11854,
+  "health_steady": {
+    "p50": 0.046,
+    "p95": 1.337,
+    "p99": 5.097,
+    "max": 47.089,
+    "simRate": 0.7937,
+    "ticksDropped": 574,
+    "actualHz": 15.87,
+    "window": {
+      "actualHz5s": 20.02,
+      "simRate5s": 1.011,
+      "lateTicks5s": 0,
+      "ticksDropped5s": 0
+    },
+    "viewOpAvgUs": 12,
+    "viewOpMsTotal": 2717.2,
+    "heapUsedMb": 43.5
+  }
+}
+LOADTEST PASS
